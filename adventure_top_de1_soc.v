@@ -40,9 +40,20 @@ module adventure_top_de1_soc (
 
     wire frame_tick = (pixel_x == 10'd0) && (pixel_y == 10'd0);
 
-    issp_ctrl u_issp (
-        .source (atari_in)
-    );
+    wire [4:0] joystick_in;
+
+issp_ctrl u_issp (
+    .source(joystick_in)
+);
+
+button_control u_buttons (
+    .clk(clk_25mhz),
+    .reset(reset),
+    .frame_tick(frame_tick),
+    .keys_n(KEY[3:1]),
+    .joystick_in(joystick_in),
+    .atari_in(atari_in)
+);
 
     assign LEDR[4:0] = atari_in;
     assign LEDR[6:5] = room_id;
