@@ -1,0 +1,25 @@
+player_controller u_player (
+    // Dragon controller
+    wire [11:0] original_rgb;
+    wire dragon_restart;
+    wire game_reset;
+
+    assign game_reset = reset | dragon_restart;
+
+    dragon_controller u_dragons (
+        .clk(clk_25mhz),
+        .reset(reset),
+        .frame_tick(frame_tick),
+        .video_on(video_on),
+
+        .room_id(room_id),
+        .pixel_x(pixel_x),
+        .pixel_y(pixel_y),
+
+        .player_x(player_x),
+        .player_y(player_y),
+
+        .original_rgb(original_rgb),
+        .final_rgb(rgb_444),
+        .dragon_restart(dragon_restart)
+    );
