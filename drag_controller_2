@@ -1,0 +1,66 @@
+    // Dragon controller wires
+    wire [11:0] original_rgb;
+    wire dragon_restart;
+    wire game_reset;
+
+    assign game_reset = reset | dragon_restart;
+
+    // Dragon controller
+    dragon_controller u_dragons (
+        .clk(clk_25mhz),
+        .reset(reset),
+        .frame_tick(frame_tick),
+        .video_on(video_on),
+        .room_id(room_id),
+        .pixel_x(pixel_x),
+        .pixel_y(pixel_y),
+        .player_x(player_x),
+        .player_y(player_y),
+        .original_rgb(original_rgb),
+        .final_rgb(rgb_444),
+        .dragon_restart(dragon_restart)
+    );
+
+    // Player controller
+    player_controller u_player (
+        .clk_25mhz(clk_25mhz),
+        .reset(game_reset),
+        .frame_tick(frame_tick),
+        .atari_in(atari_in),
+        .sw_gate_override(SW[0]),
+        .room_id(room_id),
+        .player_x(player_x),
+        .player_y(player_y),
+        .key_room(key_room),
+        .key_x(key_x),
+        .key_y(key_y),
+        .carrying_item(carrying_item),
+        .gate_unlocked(gate_unlocked),
+        .gate_open(gate_open)
+    );
+
+    // Playfield renderer
+    playfield_renderer u_playfield (
+        .video_on(video_on),
+        .pixel_x(pixel_x),
+        .pixel_y(pixel_y),
+        .room_id(room_id),
+        .gate_open(gate_open),
+        .player_x(player_x),
+        .player_y(player_y),
+        .show_key(key_room == room_id),
+        .key_x(key_x),
+        .key_y(key_y),
+        .rgb(original_rgb)
+    );
+
+    // VGA outputs
+    assign VGA_R = {rgb_444[11:8], rgb_444[11:8]};
+    assign VGA_G = {rgb_444[7:4], rgb_444[7:4]};
+    assign VGA_B = {rgb_444[3:0], rgb_444[3:0]};
+
+    assign VGA_CLK = clk_25mhz;
+    assign VGA_BLANK_N = video_on;
+    assign VGA_SYNC_N = 1'b0;
+
+endmodule
