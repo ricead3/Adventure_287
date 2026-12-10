@@ -1,0 +1,218 @@
+//Dragon Code Top module
+
+module dragon_controller (
+    input wire clk,
+    input wire reset,
+    input wire frame_tick,
+    input wire video_on,
+
+    input wire [3:0] room_id,
+    input wire [9:0] pixel_x,
+    input wire [9:0] pixel_y,
+    input wire [9:0] player_x,
+    input wire [9:0] player_y,
+
+    input wire [11:0] original_rgb,
+
+    output wire [11:0] final_rgb,
+    output reg dragon_restart
+);
+
+    // Dragon room IDs
+    localparam GREEN_ROOM  = 4'd4;
+    localparam YELLOW_ROOM = 4'd5;
+
+    // Dragon colors
+    localparam GREEN_COLOR  = 12'h5B5;
+    localparam YELLOW_COLOR = 12'hDD4;
+
+    // Determine which dragon is active
+    wire green_active = (room_id == GREEN_ROOM);
+    wire yellow_active = (room_id == YELLOW_ROOM);
+    wire dragon_active = green_active || yellow_active;
+
+    // Dragon position
+    reg [9:0] dragon_x;
+    reg [9:0] dragon_y;
+    reg [3:0] previous_room;
+
+    // Player and dragon centers
+    wire [9:0] player_center_x = player_x + 10'd6;
+    wire [9:0] player_center_y = player_y + 10'd6;
+
+    wire [9:0] dragon_center_x = dragon_x + 10'd16;
+    wire [9:0] dragon_center_y = dragon_y + 10'd50;
+
+    // ==========================================
+    // DRAGON MOVEMENT
+    // ==========================================
+
+    always @(posedge clk or posedge reset) begin
+
+        if (reset) begin
+            dragon_x <= 10'd324;
+            dragon_y <= 10'd257;
+            previous_room <= 4'd0;
+        end
+
+        else begin
+
+            previous_room <= room_id;
+
+            // Reset position when entering another room
+            if (room_id != previous_room) begin
+
+                dragon_x <= 10'd324;
+
+                if (yellow_active)
+                    dragon_y <= 10'd348;
+                else
+                    dragon_y <= 10'd257;
+
+            end
+
+            // Chase the player
+            else if (frame_tick && dragon_active) begin
+
+                // Horizontal movement
+                if (player_center_x > dragon_center_x &&
+                    dragon_x < 10'd576)
+
+                    dragon_x <= dragon_x + 10'd1;
+
+                else if (player_center_x < dragon_center_x &&
+                         dragon_x > 10'd32)
+
+                    dragon_x <= dragon_x - 10'd1;
+
+                // Vertical movement
+                if (player_center_y > dragon_center_y &&
+                    dragon_y < 10'd348)
+
+                    dragon_y <= dragon_y + 10'd1;
+
+                else if (player_center_y < dragon_center_y &&
+                         dragon_y > 10'd32)
+
+                    dragon_y <= dragon_y - 10'd1;
+
+            end
+        end
+    end
+
+    // ==========================================
+    // DRAGON SPRITE
+    // ==========================================
+
+    function [7:0] dragon_row;
+        input [6:0] row_y;
+
+        begin
+            if (row_y < 5)
+                dragon_row = 8'b00000110;
+            else if (row_y < 10)
+                dragon_row = 8'b00001111;
+            else if (row_y < 15)
+                dragon_row = 8'b11110011;
+            else if (row_y < 20)
+                dragon_row = 8'b11111110;
+            else if (row_y < 25)
+                dragon_row = 8'b00001110;
+            else if (row_y < 30)
+                dragon_row = 8'b00000100;
+            else if (row_y < 35)
+                dragon_row = 8'b00000100;
+            else if (row_y < 40)
+                dragon_row = 8'b00011110;
+            else if (row_y < 45)
+                dragon_row = 8'b00111111;
+            else if (row_y < 50)
+                dragon_row = 8'b01111111;
+            else if (row_y < 55)
+                dragon_row = 8'b11100011;
+            else if (row_y < 60)
+                dragon_row = 8'b11000011;
+            else if (row_y < 65)
+                dragon_row = 8'b11000011;
+            else if (row_y < 70)
+                dragon_row = 8'b11000111;
+            else if (row_y < 75)
+                dragon_row = 8'b11111111;
+            else if (row_y < 80)
+                dragon_row = 8'b00111100;
+            else if (row_y < 85)
+                dragon_row = 8'b00001000;
+            else if (row_y < 90)
+                dragon_row = 8'b10001111;
+            else if (row_y < 95)
+                dragon_row = 8'b11100001;
+            else if (row_y < 100)
+                dragon_row = 8'b00111111;
+            else
+                dragon_row = 8'b00000000;
+        end
+    endfunction
+
+    // ==========================================
+    // DRAW THE DRAGON
+    // ==========================================
+
+    wire [9:0] dx = pixel_x - dragon_x;
+    wire [9:0] dy = pixel_y - dragon_y;
+
+    wire [7:0] sprite_bits = dragon_row(dy[6:0]);
+
+    wire dragon_pixel =
+        dragon_active &&
+        video_on &&
+        (dx < 10'd32) &&
+        (dy < 10'd100) &&
+        sprite_bits[7 - dx[4:2]];
+
+    wire [11:0] dragon_color =
+        yellow_active ? YELLOW_COLOR : GREEN_COLOR;
+
+    assign final_rgb =
+        dragon_pixel ? dragon_color : original_rgb;
+
+    // ==========================================
+    // PLAYER COLLISION DETECTION
+    // ==========================================
+
+    wire player_pixel =
+        (pixel_x >= player_x) &&
+        (pixel_x < player_x + 10'd12) &&
+        (pixel_y >= player_y) &&
+        (pixel_y < player_y + 10'd12);
+
+    wire collision = player_pixel && dragon_pixel;
+
+    reg hit_this_frame;
+
+    // Restart game after touching either dragon
+    always @(posedge clk or posedge reset) begin
+
+        if (reset) begin
+            hit_this_frame <= 1'b0;
+            dragon_restart <= 1'b0;
+        end
+
+        else begin
+
+            dragon_restart <= 1'b0;
+
+            if (frame_tick) begin
+
+                dragon_restart <= hit_this_frame;
+                hit_this_frame <= 1'b0;
+
+            end
+
+            else if (collision) begin
+                hit_this_frame <= 1'b1;
+            end
+
+        end
+    end
+
+endmodule
