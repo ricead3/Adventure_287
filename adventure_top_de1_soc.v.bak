@@ -1,0 +1,82 @@
+module adventure_top_de1_soc (
+    input  wire       CLOCK_50,
+    input  wire [3:0] KEY,        // KEY[0] is active-low reset
+    input  wire [9:0] SW,         // SW[0] toggles gate_open
+    output wire [9:0] LEDR,       // LEDR[4:0] mirrors Atari ISSP inputs
+    output wire       VGA_CLK,
+    output wire       VGA_HS,
+    output wire       VGA_VS,
+    output wire       VGA_BLANK_N,
+    output wire       VGA_SYNC_N,
+    output wire [7:0] VGA_R,
+    output wire [7:0] VGA_G,
+    output wire [7:0] VGA_B
+);
+
+    wire        reset = ~KEY[0];
+    reg         clk_25mhz;
+    wire        video_on;
+    wire [9:0]  pixel_x;
+    wire [9:0]  pixel_y;
+    wire [11:0] rgb_444;
+    wire [4:0]  atari_in;
+    wire [9:0]  player_x;
+    wire [9:0]  player_y;
+
+    // 50 MHz -> 25 MHz clock divider
+    always @(posedge CLOCK_50 or posedge reset) begin
+        if (reset == 1'b1)
+            clk_25mhz <= 1'b0;
+        else
+            clk_25mhz <= ~clk_25mhz;
+    end
+
+    // Single-clock pulse at the start of each frame (60 Hz)
+    wire frame_tick = (pixel_x == 10'd0) && (pixel_y == 10'd0);
+
+    // In-System Sources and Probes IP instance (5-bit source from Python/TCL bridge)
+    issp_ctrl u_issp (
+        .source (atari_in)
+    );
+
+    assign LEDR[4:0] = atari_in;
+    assign LEDR[9:5] = 5'b00000;
+
+    vga_sync u_vga_sync (
+        .clk_25mhz (clk_25mhz),
+        .reset     (reset),
+        .hsync     (VGA_HS),
+        .vsync     (VGA_VS),
+        .video_on  (video_on),
+        .pixel_x   (pixel_x),
+        .pixel_y   (pixel_y)
+    );
+
+    player_controller u_player (
+        .clk_25mhz  (clk_25mhz),
+        .reset      (reset),
+        .frame_tick (frame_tick),
+        .atari_in   (atari_in),
+        .gate_open  (SW[0]),
+        .player_x   (player_x),
+        .player_y   (player_y)
+    );
+
+    playfield_renderer u_playfield (
+        .video_on  (video_on),
+        .pixel_x   (pixel_x),
+        .pixel_y   (pixel_y),
+        .gate_open (SW[0]),
+        .player_x  (player_x),
+        .player_y  (player_y),
+        .rgb       (rgb_444)
+    );
+
+    assign VGA_R       = {rgb_444[11:8], rgb_444[11:8]};
+    assign VGA_G       = {rgb_444[7:4],  rgb_444[7:4]};
+    assign VGA_B       = {rgb_444[3:0],  rgb_444[3:0]};
+    assign VGA_CLK     = clk_25mhz;
+    assign VGA_BLANK_N = video_on;
+    assign VGA_SYNC_N  = 1'b0;
+
+endmodule

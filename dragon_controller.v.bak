@@ -1,0 +1,102 @@
+always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            previous_room <= 4'd0;
+            dragon_x <= 10'd324;
+            dragon_y <= 10'd257;
+        end else begin
+            previous_room <= room_id;
+            if (entering_room) begin
+                dragon_x <= 10'd324;
+                dragon_y <= yellow_active ? 10'd348 : 10'd257;
+            end else if (active && frame_tick) begin
+                if (target_x > center_x && dragon_x < 10'd576)
+                    dragon_x <= dragon_x + 10'd1;
+                else if (target_x < center_x && dragon_x > 10'd32)
+                    dragon_x <= dragon_x - 10'd1;
+
+                if (target_y > center_y && dragon_y < 10'd348)
+                    dragon_y <= dragon_y + 10'd1;
+                else if (target_y < center_y && dragon_y > 10'd32)
+                    dragon_y <= dragon_y - 10'd1;
+            end
+        end
+    end
+
+    // Existing project artwork. Each bitmap cell spans 4 by 5 VGA pixels.
+    function [7:0] dragon_row;
+        input [6:0] dy;
+        begin
+            if (dy < 7'd5)
+                dragon_row = 8'b00000110;
+            else if (dy < 7'd10)
+                dragon_row = 8'b00001111;
+            else if (dy < 7'd15)
+                dragon_row = 8'b11110011;
+            else if (dy < 7'd20)
+                dragon_row = 8'b11111110;
+            else if (dy < 7'd25)
+                dragon_row = 8'b00001110;
+            else if (dy < 7'd30)
+                dragon_row = 8'b00000100;
+            else if (dy < 7'd35)
+                dragon_row = 8'b00000100;
+            else if (dy < 7'd40)
+                dragon_row = 8'b00011110;
+            else if (dy < 7'd45)
+                dragon_row = 8'b00111111;
+            else if (dy < 7'd50)
+                dragon_row = 8'b01111111;
+            else if (dy < 7'd55)
+                dragon_row = 8'b11100011;
+            else if (dy < 7'd60)
+                dragon_row = 8'b11000011;
+            else if (dy < 7'd65)
+                dragon_row = 8'b11000011;
+            else if (dy < 7'd70)
+                dragon_row = 8'b11000111;
+            else if (dy < 7'd75)
+                dragon_row = 8'b11111111;
+            else if (dy < 7'd80)
+                dragon_row = 8'b00111100;
+            else if (dy < 7'd85)
+                dragon_row = 8'b00001000;
+            else if (dy < 7'd90)
+                dragon_row = 8'b10001111;
+            else if (dy < 7'd95)
+                dragon_row = 8'b11100001;
+            else if (dy < 7'd100)
+                dragon_row = 8'b00111111;
+            else
+                dragon_row = 8'b00000000;
+        end
+    endfunction
+
+    wire [9:0] dx = pixel_x - dragon_x;
+    wire [9:0] dy = pixel_y - dragon_y;
+    wire [7:0] row_bits = dragon_row(dy[6:0]);
+    wire dragon_pixel = video_on && active && !entering_room &&
+                        (dx < 10'd32) && (dy < 10'd100) &&
+                        row_bits[7 - dx[4:2]];
+
+    wire [11:0] dragon_rgb = yellow_active ? YELLOW_RGB : GREEN_RGB;
+    assign final_rgb = dragon_pixel ? dragon_rgb : original_rgb;
+
+    wire player_pixel = (pixel_x >= player_x) && (pixel_x < player_x + PLAYER_SIZE) &&
+                        (pixel_y >= player_y) && (pixel_y < player_y + PLAYER_SIZE);
+
+    // Remember any overlapping solid pixel until the start of the next
+    // VGA frame. Pulse the player reset for one clock while VGA keeps running.
+    reg hit_this_frame;
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            hit_this_frame <= 1'b0;
+            dragon_restart <= 1'b0;
+        end else begin
+            dragon_restart <= frame_tick && hit_this_frame;
+            if (frame_tick || entering_room || !active)
+                hit_this_frame <= 1'b0;
+            else if (dragon_pixel && player_pixel)
+                hit_this_frame <= 1'b1;
+        end
+    end
+endmodule

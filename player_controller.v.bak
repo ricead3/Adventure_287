@@ -1,0 +1,113 @@
+module player_controller (
+    input  wire       clk_25mhz,
+    input  wire       reset,
+    input  wire       frame_tick,   // 1-clock pulse once per 60Hz frame
+    input  wire [4:0] atari_in,     // [4:1] = {Up, Down, Left, Right}, [0] = A
+    input  wire       gate_open,    // 0 = closed (blocks doorway), 1 = open
+    output reg  [9:0] player_x,     // Top-left X of 12x12 player square
+    output reg  [9:0] player_y      // Top-left Y of 12x12 player square
+);
+
+    localparam PLAYER_SIZE = 10'd12;
+    localparam MOVE_SPEED  = 10'd2;  // Pixels per frame tick
+
+    wire move_up    = atari_in[4];
+    wire move_down  = atari_in[3];
+    wire move_left  = atari_in[2];
+    wire move_right = atari_in[1];
+
+    // Candidate position for horizontal and vertical checks
+    reg  [9:0] cand_x;
+    reg  [9:0] cand_y;
+
+    // Helper function: returns 1'b1 if a 12x12 box at (bx, by) hits solid geometry
+    function automatic box_blocked;
+        input [9:0] bx;
+        input [9:0] by;
+        reg   [5:0] gx_min, gx_max;
+        reg   [4:0] gy_min, gy_max;
+        reg         hits_outer_wall;
+        reg         hits_castle_wall;
+        reg         hits_closed_gate;
+        begin
+            // Map bounding box corners to the 40x30 (16x16 px) playfield grid
+            gx_min = bx[9:4];
+            gx_max = (bx + PLAYER_SIZE - 10'd1) >> 4;
+            gy_min = by[8:4];
+            gy_max = (by + PLAYER_SIZE - 10'd1) >> 4;
+
+            // 1. Outer room walls (bottom exit gap is grid_x 16..23)
+            hits_outer_wall =
+                (gy_min <= 5'd1) ||
+                (gx_min <= 6'd1) || (gx_max >= 6'd38) ||
+                ((gy_max >= 5'd28) && ((gx_min < 6'd16) || (gx_max > 6'd23)));
+
+            // 2. Solid castle walls (turrets, parapet, side towers; doorway is grid_x 18..21, gy 12..17)
+            hits_castle_wall =
+                // Turrets (grid_y 5..6)
+                ((gy_min <= 5'd6) && (gy_max >= 5'd5) &&
+                 (((gx_min <= 6'd12) && (gx_max >= 6'd12)) ||
+                  ((gx_min <= 6'd15) && (gx_max >= 6'd15)) ||
+                  ((gx_min <= 6'd18) && (gx_max >= 6'd18)) ||
+                  ((gx_min <= 6'd21) && (gx_max >= 6'd21)) ||
+                  ((gx_min <= 6'd24) && (gx_max >= 6'd24)) ||
+                  ((gx_min <= 6'd27) && (gx_max >= 6'd27)))) ||
+                // Upper parapet (grid_y 7..9, grid_x 12..27)
+                ((gy_min <= 5'd9) && (gy_max >= 5'd7) &&
+                 (gx_max >= 6'd12) && (gx_min <= 6'd27)) ||
+                // Left & right castle towers (grid_y 10..17)
+                ((gy_min <= 5'd17) && (gy_max >= 5'd10) &&
+                 (((gx_max >= 6'd14) && (gx_min <= 6'd17)) ||
+                  ((gx_max >= 6'd22) && (gx_min <= 6'd25))));
+
+            // 3. Portcullis gate when closed (grid_x 18..21, grid_y 12..17)
+            hits_closed_gate =
+                (gate_open == 1'b0) &&
+                (gy_min <= 5'd17) && (gy_max >= 5'd12) &&
+                (gx_max >= 6'd18) && (gx_min <= 6'd21);
+
+            box_blocked = (hits_outer_wall == 1'b1) ||
+                          (hits_castle_wall == 1'b1) ||
+                          (hits_closed_gate == 1'b1);
+        end
+    endfunction
+
+    // Separate X and Y axis updates so sliding along walls feels natural
+    always @(posedge clk_25mhz or posedge reset) begin
+        if (reset == 1'b1) begin
+            player_x <= 10'd320; // Start near center-bottom outside castle
+            player_y <= 10'd352;
+        end else if (frame_tick == 1'b1) begin
+            // Horizontal step
+            cand_x = player_x;
+            if ((move_left == 1'b1) && (move_right == 1'b0)) begin
+                if (player_x >= MOVE_SPEED)
+                    cand_x = player_x - MOVE_SPEED;
+                else
+                    cand_x = 10'd0;
+            end else if ((move_right == 1'b1) && (move_left == 1'b0)) begin
+                cand_x = player_x + MOVE_SPEED;
+            end
+
+            if (box_blocked(cand_x, player_y) == 1'b0) begin
+                player_x <= cand_x;
+            end
+
+            // Vertical step (using updated X if horizontal move succeeded)
+            cand_y = player_y;
+            if ((move_up == 1'b1) && (move_down == 1'b0)) begin
+                if (player_y >= MOVE_SPEED)
+                    cand_y = player_y - MOVE_SPEED;
+                else
+                    cand_y = 10'd0;
+            end else if ((move_down == 1'b1) && (move_up == 1'b0)) begin
+                cand_y = player_y + MOVE_SPEED;
+            end
+
+            if (box_blocked((box_blocked(cand_x, player_y) == 1'b0) ? cand_x : player_x, cand_y) == 1'b0) begin
+                player_y <= cand_y;
+            end
+        end
+    end
+
+endmodule

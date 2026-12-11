@@ -1,0 +1,72 @@
+module room_router (
+    input  wire [9:0]  pixel_x,
+    input  wire [9:0]  pixel_y,
+    input  wire [3:0]  room_id,
+    input  wire        gate_open,
+    output reg  [11:0] wall_color,
+    output reg         wall_hit,
+    output reg         doorway_hit,
+    output reg         gate_hit
+);
+
+    wire [11:0] c0, c1, c2, c3, c4, c5, c6, c7;
+    wire        w0, w1, w2, w3, w4, w5, w6, w7;
+    wire        d0, d1, d2, d3, d4, d5, d6, d7;
+    wire        g0, g1, g2, g3, g4, g5, g6, g7;
+
+    room_yellow_castle u_r0 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c0), .wall_hit(w0), .doorway_hit(d0), .gate_hit(g0)
+    );
+
+    room_green_hall u_r1 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c1), .wall_hit(w1), .doorway_hit(d1), .gate_hit(g1)
+    );
+
+    room_orange_right u_r2 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c2), .wall_hit(w2), .doorway_hit(d2), .gate_hit(g2)
+    );
+
+    room_blue_corridor u_r3 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c3), .wall_hit(w3), .doorway_hit(d3), .gate_hit(g3)
+    );
+
+    room_blue_labyrinth u_r4 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c4), .wall_hit(w4), .doorway_hit(d4), .gate_hit(g4)
+    );
+
+    room_black_castle u_r5 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c5), .wall_hit(w5), .doorway_hit(d5), .gate_hit(g5)
+    );
+
+    room_orange_top u_r6 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c6), .wall_hit(w6), .doorway_hit(d6), .gate_hit(g6)
+    );
+
+    room_purple_chalice u_r7 (
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .gate_open(gate_open),
+        .wall_color(c7), .wall_hit(w7), .doorway_hit(d7), .gate_hit(g7)
+    );
+
+    // Note: if you want a room 8 for lower-left blue maze, add u_r8 here and widen room_id if needed
+    always @(*) begin
+        case (room_id)
+            4'd0: begin wall_color = c0; wall_hit = w0; doorway_hit = d0; gate_hit = g0; end
+            4'd1: begin wall_color = c1; wall_hit = w1; doorway_hit = d1; gate_hit = g1; end
+            4'd2: begin wall_color = c2; wall_hit = w2; doorway_hit = d2; gate_hit = g2; end
+            4'd3: begin wall_color = c3; wall_hit = w3; doorway_hit = d3; gate_hit = g3; end
+            4'd4: begin wall_color = c4; wall_hit = w4; doorway_hit = d4; gate_hit = g4; end
+            4'd5: begin wall_color = c5; wall_hit = w5; doorway_hit = d5; gate_hit = g5; end
+            4'd6: begin wall_color = c6; wall_hit = w6; doorway_hit = d6; gate_hit = g6; end
+            4'd7: begin wall_color = c7; wall_hit = w7; doorway_hit = d7; gate_hit = g7; end
+            default: begin wall_color = c0; wall_hit = w0; doorway_hit = d0; gate_hit = g0; end
+        endcase
+    end
+
+endmodule

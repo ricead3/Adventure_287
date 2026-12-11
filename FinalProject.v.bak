@@ -1,0 +1,14 @@
+wire [4:0] atari_in;
+
+issp_ctrl u_issp (
+    .source (atari_in)
+);
+
+// Example connection (invert with ~ if your logic is active-low)
+atari_game u_game (
+    .up    (atari_in[4]),
+    .down  (atari_in[3]),
+    .left  (atari_in[2]),
+    .right (atari_in[1]),
+    .btn_a (atari_in[0])
+);
